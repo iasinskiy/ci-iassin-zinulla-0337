@@ -30,8 +30,9 @@ resource "aws_secretsmanager_secret_version" "initial" {
   for_each = local.secret_fields
 
   secret_id = aws_secretsmanager_secret.this[each.key].id
-  secret_string_wo = jsonencode({
-    for name in each.value : name => ephemeral.random_password.credential[name].result
-  })
+  secret_string_wo = jsonencode(merge(
+    { for name in each.value : name => ephemeral.random_password.credential[name].result },
+    each.key == "platform-secrets" ? { CLICKHOUSE_USER = "analytics" } : {}
+  ))
   secret_string_wo_version = 1
 }

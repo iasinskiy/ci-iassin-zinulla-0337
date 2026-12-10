@@ -84,8 +84,8 @@ data "aws_iam_policy_document" "db" {
 
   statement {
     sid       = "ReadWriteDatabaseBackups"
-    actions   = ["s3:GetObject", "s3:PutObject"]
-    resources = ["${var.bucket_arn}/backups/*"]
+    actions   = ["s3:GetObject", "s3:PutObject", "s3:AbortMultipartUpload"]
+    resources = ["${var.bucket_arn}/backups/postgres/*"]
   }
 }
 

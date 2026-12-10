@@ -1,5 +1,6 @@
 resource "aws_s3_bucket" "this" {
-  bucket = "${var.resource_prefix}-storage"
+  bucket        = "${var.resource_prefix}-storage"
+  force_destroy = true
 
   tags = { Name = "${var.resource_prefix}-storage" }
 }

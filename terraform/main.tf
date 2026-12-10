@@ -35,3 +35,23 @@ module "security_iam" {
   platform_secret_arn = module.storage_secrets.platform_secret_arn
   database_secret_arn = module.storage_secrets.database_secret_arn
 }
+
+module "database" {
+  source = "./modules/database"
+
+  aws_region               = var.aws_region
+  resource_prefix          = var.resource_prefix
+  db_subnet_ids            = module.network.subnet_ids.db
+  subnet_cidrs_by_az       = var.subnet_cidrs_by_az
+  security_group_ids       = module.security_iam.security_group_ids
+  db_instance_profile_name = module.security_iam.instance_profile_names.db
+  postgresql_port          = local.postgresql_port
+  clickhouse_port          = local.clickhouse_port
+  bucket_name              = module.storage_secrets.bucket_name
+  database_secret_arn      = module.storage_secrets.database_secret_arn
+  platform_secret_arn      = module.storage_secrets.platform_secret_arn
+  backup_retention_days    = var.backup_retention_days
+
+  # Complete routes, access rules, bucket settings and secret versions before bootstrap.
+  depends_on = [module.network, module.security_iam, module.storage_secrets]
+}

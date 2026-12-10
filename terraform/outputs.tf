@@ -42,3 +42,15 @@ output "instance_profile_names" {
 output "app_target_port" {
   value = var.app_target_port
 }
+
+output "database_instances" {
+  value = module.database.instances
+}
+
+output "postgres_data_volume_ids" {
+  value = module.database.postgres_data_volume_ids
+}
+
+output "postgres_snapshot_policy_id" {
+  value = module.database.postgres_snapshot_policy_id
+}
