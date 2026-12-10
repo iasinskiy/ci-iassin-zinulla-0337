@@ -11,10 +11,18 @@ data/
 .DS_Store
 # Terraform
 .terraform/
-*.tfstate
-*.tfstate.*
+.terraform.lock.hcl
+!/terraform/.terraform.lock.hcl
+*.tfstate*
 *.tfvars
 !*.tfvars.example
-# keys
+!/terraform/terraform.tfvars
+
+# Keys
 *.pem
 *.key
+
+# Local project files
+AGENTS.md
+docs/reference/
+evidence/

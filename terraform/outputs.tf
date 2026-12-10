@@ -1,0 +1,44 @@
+output "vpc_id" {
+  value = module.network.vpc_id
+}
+
+output "subnet_ids" {
+  description = "Subnet IDs grouped by tier and then availability zone."
+  value       = module.network.subnet_ids
+}
+
+output "route_table_ids" {
+  value = module.network.route_table_ids
+}
+
+output "nat_gateway_id" {
+  value = module.network.nat_gateway_id
+}
+
+output "db_network_acl_id" {
+  value = module.network.db_network_acl_id
+}
+
+output "storage_bucket_name" {
+  value = module.storage_secrets.bucket_name
+}
+
+output "platform_secret_arn" {
+  value = module.storage_secrets.platform_secret_arn
+}
+
+output "database_secret_arn" {
+  value = module.storage_secrets.database_secret_arn
+}
+
+output "security_group_ids" {
+  value = module.security_iam.security_group_ids
+}
+
+output "instance_profile_names" {
+  value = module.security_iam.instance_profile_names
+}
+
+output "app_target_port" {
+  value = var.app_target_port
+}
