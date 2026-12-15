@@ -61,7 +61,7 @@ resource "aws_launch_template" "node" {
   image_id               = data.aws_ssm_parameter.ubuntu.value
   instance_type          = each.value
   user_data              = local.user_data[each.key]
-  vpc_security_group_ids = [var.security_group_ids.app]
+  vpc_security_group_ids = each.key == "agent" ? [var.security_group_ids.app] : null
 
   iam_instance_profile {
     name = var.instance_profile_name
@@ -105,9 +105,10 @@ resource "aws_launch_template" "node" {
 }
 
 resource "aws_instance" "server" {
-  # The app subnet disables automatic public IP assignment.
-  subnet_id  = var.subnet_ids.app["${var.aws_region}a"]
-  private_ip = local.server_ip
+  subnet_id                   = var.subnet_ids.app["${var.aws_region}a"]
+  private_ip                  = local.server_ip
+  associate_public_ip_address = false
+  vpc_security_group_ids      = [var.security_group_ids.app]
 
   tags = { Name = "${var.resource_prefix}-k3s-server" }
 
