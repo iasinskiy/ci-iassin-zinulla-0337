@@ -6,11 +6,6 @@ data "aws_prefix_list" "s3" {
   name = "com.amazonaws.${var.aws_region}.s3"
 }
 
-data "aws_ecr_image" "app" {
-  repository_name = "${var.resource_prefix}-app"
-  image_tag       = var.image_tag
-}
-
 locals {
   repo            = "${path.module}/../../.."
   server_ip       = cidrhost(var.server_subnet_cidr, 10)
@@ -19,7 +14,7 @@ locals {
   manifest_dir    = "${local.repo}/deploy/k8s"
   static_manifest = replace(file("${local.manifest_dir}/namespace.yaml"), "\r\n", "\n")
   app_manifest = templatefile("${local.manifest_dir}/app.yaml.tftpl", {
-    image                   = "${var.repository_url}:${var.image_tag}@${data.aws_ecr_image.app.image_digest}"
+    image                   = "${var.repository_url}:${var.image_tag}"
     tag                     = var.image_tag
     owner                   = var.app_owner
     region                  = var.aws_region
@@ -110,9 +105,9 @@ resource "aws_launch_template" "node" {
 }
 
 resource "aws_instance" "server" {
-  subnet_id                   = var.subnet_ids.app["${var.aws_region}a"]
-  private_ip                  = local.server_ip
-  associate_public_ip_address = false
+  # The app subnet disables automatic public IP assignment.
+  subnet_id  = var.subnet_ids.app["${var.aws_region}a"]
+  private_ip = local.server_ip
 
   tags = { Name = "${var.resource_prefix}-k3s-server" }
 
