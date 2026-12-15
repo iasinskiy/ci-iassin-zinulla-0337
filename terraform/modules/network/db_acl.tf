@@ -13,7 +13,8 @@ locals {
   )
 
   db_egress = concat(
-    [for i, az in local.zones : { number = 100 + i, cidr = var.subnet_cidrs_by_az[az].app, from = 32768, to = 65535, action = "allow" }],
+    # Flannel masquerading can map pod connections below the node's local ephemeral range.
+    [for i, az in local.zones : { number = 100 + i, cidr = var.subnet_cidrs_by_az[az].app, from = 1024, to = 65535, action = "allow" }],
     [for i, az in local.zones : { number = 110 + i, cidr = var.subnet_cidrs_by_az[az].db, from = var.postgresql_port, to = var.postgresql_port, action = "allow" }],
     [for i, az in local.zones : { number = 120 + i, cidr = var.subnet_cidrs_by_az[az].db, from = 32768, to = 65535, action = "allow" }],
     [
