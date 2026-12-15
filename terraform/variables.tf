@@ -47,3 +47,31 @@ variable "app_target_port" {
   type        = number
   default     = 30080
 }
+
+variable "app_image_tag" {
+  description = "Full Git SHA of the ARM64 image already published to ECR. Null provisions ECR without compute."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.app_image_tag == null ? true : can(regex("^[0-9a-f]{40}$", var.app_image_tag))
+    error_message = "app_image_tag must be a full lowercase Git SHA."
+  }
+}
+
+variable "app_owner" {
+  description = "Student name and ID displayed by the deployed application."
+  type        = string
+  default     = "Iassin Zinulla (0337)"
+}
+
+variable "postgres_writer" {
+  description = "PostgreSQL node currently accepting writes. Use pg_replica after promotion."
+  type        = string
+  default     = "pg_primary"
+
+  validation {
+    condition     = contains(["pg_primary", "pg_replica"], var.postgres_writer)
+    error_message = "postgres_writer must be pg_primary or pg_replica."
+  }
+}

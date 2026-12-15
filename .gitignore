@@ -26,3 +26,4 @@ data/
 AGENTS.md
 docs/reference/
 evidence/
+*.tfplan

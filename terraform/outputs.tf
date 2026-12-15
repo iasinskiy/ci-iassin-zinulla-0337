@@ -54,3 +54,19 @@ output "postgres_data_volume_ids" {
 output "postgres_snapshot_policy_id" {
   value = module.database.postgres_snapshot_policy_id
 }
+
+output "ecr_repository_url" {
+  value = aws_ecr_repository.app.repository_url
+}
+
+output "alb_url" {
+  value = one(module.compute[*].alb_url)
+}
+
+output "k3s_server_instance_id" {
+  value = one(module.compute[*].server_instance_id)
+}
+
+output "alb_target_group_arn" {
+  value = one(module.compute[*].target_group_arn)
+}

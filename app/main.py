@@ -7,16 +7,17 @@ import sys
 import time
 import uuid
 from contextlib import asynccontextmanager
+from datetime import datetime
 
 from fastapi import FastAPI, HTTPException, Query, Request, UploadFile
 from fastapi.responses import HTMLResponse, JSONResponse, Response
 from prometheus_client import CONTENT_TYPE_LATEST, CollectorRegistry, Counter, Gauge, Histogram, generate_latest
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import func, select, update
 
 from .analytics import Analytics
 from .config import ConfigError, Settings, load_settings
-from .db import Database, Item
+from .db import Bike, Database, Item, Trip
 from .logs import setup_logging
 from .security import check_password
 from .storage import make_storage
@@ -38,6 +39,28 @@ class ItemOut(ItemIn):
 
 class PasswordIn(BaseModel):
     password: str
+
+
+class BikeOut(BaseModel):
+    id: int
+    fleet_code: str
+    status: str
+
+
+class TripStart(BaseModel):
+    bike_id: int = Field(gt=0, le=2**63 - 1)
+    origin_station: str = Field(min_length=1, max_length=200)
+
+
+class TripEnd(BaseModel):
+    destination_station: str = Field(min_length=1, max_length=200)
+
+
+class TripOut(TripStart):
+    id: int
+    destination_station: str | None
+    started_at: datetime
+    ended_at: datetime | None
 
 
 def to_out(item: Item) -> ItemOut:
@@ -148,6 +171,50 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             rows = s.scalars(select(Item).order_by(Item.id).limit(limit).offset(offset)).all()
             return [to_out(i) for i in rows]
 
+    @app.get("/api/bikes", response_model=list[BikeOut])
+    def list_bikes(limit: int = Query(20, ge=1, le=100), offset: int = Query(0, ge=0)):
+        with db.session() as s:
+            return s.scalars(select(Bike).order_by(Bike.id).limit(limit).offset(offset)).all()
+
+    @app.get("/api/trips", response_model=list[TripOut])
+    def list_trips(limit: int = Query(20, ge=1, le=100), offset: int = Query(0, ge=0)):
+        with db.session() as s:
+            return s.scalars(select(Trip).order_by(Trip.id.desc()).limit(limit).offset(offset)).all()
+
+    @app.post("/api/trips/start", response_model=TripOut, status_code=201)
+    def start_trip(body: TripStart):
+        with db.session() as s:
+            claimed = s.execute(
+                update(Bike).where(Bike.id == body.bike_id, Bike.status == "available").values(status="in_use")
+            )
+            if not claimed.rowcount:
+                if s.get(Bike, body.bike_id) is None:
+                    raise HTTPException(404, "bike not found")
+                raise HTTPException(409, "bike is unavailable")
+            trip = Trip(bike_id=body.bike_id, origin_station=body.origin_station)
+            s.add(trip)
+            s.flush()
+            s.refresh(trip)
+            s.commit()
+            app.state.analytics.record("trip_start", trip.id, bike_id=trip.bike_id, trip_id=trip.id)
+            return trip
+
+    @app.post("/api/trips/{trip_id}/end", response_model=TripOut)
+    def end_trip(trip_id: int, body: TripEnd):
+        with db.session() as s:
+            # This row lock serializes competing attempts to end the same trip.
+            trip = s.get(Trip, trip_id, with_for_update=True)
+            if trip is None:
+                raise HTTPException(404, "trip not found")
+            if trip.ended_at is not None:
+                raise HTTPException(409, "trip already ended")
+            trip.destination_station = body.destination_station
+            trip.ended_at = s.scalar(select(func.now()))
+            s.execute(update(Bike).where(Bike.id == trip.bike_id).values(status="available"))
+            s.commit()
+            app.state.analytics.record("trip_end", trip.id, bike_id=trip.bike_id, trip_id=trip.id)
+            return trip
+
     @app.post("/api/items", response_model=ItemOut, status_code=201)
     def create_item(body: ItemIn):
         with db.session() as s:
@@ -212,7 +279,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.post("/api/admin/check-password")
     def password_policy(body: PasswordIn):
-        return check_password(body.password, settings.password_min_length)
+        return check_password(body.password, settings.password_min_length, settings.password_require_symbol)
 
     return app
 

@@ -12,7 +12,7 @@ COMMON_PASSWORDS = {
 # fmt: on
 
 
-def check_password(password: str, min_length: int = 12) -> dict:
+def check_password(password: str, min_length: int = 12, require_symbol: bool = False) -> dict:
     rules = {
         "min_length": len(password) >= min_length,
         "has_upper": any(c.isupper() for c in password),
@@ -21,4 +21,5 @@ def check_password(password: str, min_length: int = 12) -> dict:
         "has_symbol": any(c in string.punctuation for c in password),
         "not_common": password.lower() not in COMMON_PASSWORDS,
     }
-    return {"ok": all(rules.values()), "min_length": min_length, "rules": rules}
+    ok = all(passes for rule, passes in rules.items() if rule != "has_symbol" or require_symbol)
+    return {"ok": ok, "min_length": min_length, "rules": rules}

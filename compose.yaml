@@ -34,8 +34,10 @@ services:
       POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
     volumes:
       - pgdata:/var/lib/postgresql/data
+      - ./deploy/local/postgresql-init.sql:/docker-entrypoint-initdb.d/10-bike-sharing.sql:ro
+      - ./app/sql/bike_sharing_postgresql.sql:/opt/bike_sharing_postgresql.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U app_rw -d campus"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U app_rw -d campus"]
       interval: 5s
       retries: 10
 
@@ -49,8 +51,9 @@ services:
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?set MYSQL_ROOT_PASSWORD in .env}
     volumes:
       - mysqldata:/var/lib/mysql
+      - ./deploy/local/mysql-init.sql:/docker-entrypoint-initdb.d/10-bike-sharing.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uapp_rw -p\"$$MYSQL_PASSWORD\" --silent"]
+      test: ["CMD-SHELL", "mysql --protocol=TCP -h 127.0.0.1 -uapp_rw -p\"$$MYSQL_PASSWORD\" campus -e 'SELECT 1 FROM bikes LIMIT 1' >/dev/null"]
       interval: 5s
       retries: 20
 

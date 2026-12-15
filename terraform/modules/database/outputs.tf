@@ -9,6 +9,11 @@ output "instances" {
   }
 }
 
+output "private_ips" {
+  description = "Configured static addresses for database clients."
+  value       = local.addresses
+}
+
 output "postgres_data_volume_ids" {
   value = { for name, volume in aws_ebs_volume.postgres : name => volume.id }
 }

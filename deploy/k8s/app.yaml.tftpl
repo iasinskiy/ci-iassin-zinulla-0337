@@ -1,0 +1,153 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: bike-sharing
+  namespace: bike-sharing
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: bike-sharing
+  template:
+    metadata:
+      labels:
+        app: bike-sharing
+    spec:
+      automountServiceAccountToken: false
+      nodeSelector:
+        bike-sharing/worker: "true"
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app: bike-sharing
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        - name: prepare-secrets
+          image: ${image}
+          command:
+            - /bin/sh
+            - -ec
+            - |
+              for name in secret-key db-password clickhouse-url; do
+                cp "/source/$name" "/secrets/$name"
+                chmod 0400 "/secrets/$name"
+                chown 10001:10001 "/secrets/$name"
+              done
+          securityContext:
+            runAsUser: 0
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+              add: [CHOWN]
+          resources:
+            requests: {cpu: 10m, memory: 16Mi}
+            limits: {cpu: 100m, memory: 32Mi}
+          volumeMounts:
+            - {name: platform, mountPath: /source, readOnly: true}
+            - {name: secrets, mountPath: /secrets}
+      containers:
+        - name: app
+          image: ${image}
+          ports:
+            - {name: http, containerPort: 8000}
+          env:
+            - {name: APP_NAME, value: "Bike sharing"}
+            - {name: APP_OWNER, value: ${jsonencode(owner)}}
+            - {name: APP_VERSION, value: "${tag}"}
+            - {name: GIT_SHA, value: "${tag}"}
+            - {name: DB_URL, value: 'postgresql+psycopg://app_rw:$${DB_PASSWORD}@${postgres_ip}:5432/bike_sharing?sslmode=require'}
+            - {name: SECRET_KEY_FILE, value: /secrets/secret-key}
+            - {name: DB_PASSWORD_FILE, value: /secrets/db-password}
+            - {name: CLICKHOUSE_URL_FILE, value: /secrets/clickhouse-url}
+            - {name: STORAGE_BACKEND, value: s3}
+            - {name: BUCKET, value: "${bucket}"}
+            - {name: AWS_DEFAULT_REGION, value: "${region}"}
+            - {name: PASSWORD_MIN_LENGTH, value: "${password_min_length}"}
+            - {name: PASSWORD_REQUIRE_SYMBOL, value: "${password_require_symbol}"}
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {cpu: 500m, memory: 256Mi}
+          startupProbe:
+            httpGet: {path: /healthz, port: http}
+            failureThreshold: 30
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: {path: /healthz, port: http}
+          readinessProbe:
+            httpGet: {path: /readyz, port: http}
+            timeoutSeconds: 4
+            periodSeconds: 10
+          volumeMounts:
+            - {name: secrets, mountPath: /secrets, readOnly: true}
+      volumes:
+        - name: platform
+          secret:
+            secretName: platform
+            defaultMode: 256 # 0400
+        - name: secrets
+          emptyDir:
+            medium: Memory
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: bike-sharing
+  namespace: bike-sharing
+spec:
+  type: NodePort
+  externalTrafficPolicy: Local
+  selector:
+    app: bike-sharing
+  ports:
+    - {name: http, port: 80, targetPort: http, nodePort: ${node_port}}
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: bike-sharing
+  namespace: bike-sharing
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: bike-sharing
+  minReplicas: 2
+  maxReplicas: 5
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 50
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: bike-sharing
+  namespace: bike-sharing
+spec:
+  ingressClassName: traefik
+  rules:
+    - http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: bike-sharing
+                port: {name: http}

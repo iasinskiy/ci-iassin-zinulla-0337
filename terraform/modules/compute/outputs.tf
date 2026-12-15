@@ -1,0 +1,11 @@
+output "alb_url" {
+  value = "https://${aws_lb.app.dns_name}"
+}
+
+output "server_instance_id" {
+  value = aws_instance.server.id
+}
+
+output "target_group_arn" {
+  value = aws_lb_target_group.app.arn
+}
