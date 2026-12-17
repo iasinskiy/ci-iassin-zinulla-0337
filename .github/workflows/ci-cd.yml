@@ -1,0 +1,145 @@
+name: Bike sharing CI/CD
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      deploy_tag:
+        description: Full Git SHA already in ECR (optional rollback or redeploy)
+        type: string
+        required: false
+
+permissions:
+  contents: read
+  id-token: write
+  security-events: write
+
+concurrency:
+  group: bike-sharing-${{ github.event_name == 'pull_request' && github.ref || 'release' }}
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: eu-central-1
+
+jobs:
+  quality-and-security:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install Gitleaks CLI
+        run: bash scripts/install-ci-scanner.sh gitleaks
+      - name: Scan Git history
+        run: gitleaks git --log-opts="--all" --verbose --redact=100 .
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+      - run: python -m pip install -r requirements.txt -r requirements-dev.txt
+      - run: ruff check . && ruff format --check .
+      - run: python -m pytest -q
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.17.1"
+      - run: terraform fmt -check -recursive terraform/
+      - run: terraform -chdir=terraform init -backend=false -input=false -lockfile=readonly
+      - run: terraform -chdir=terraform validate
+      - name: Install Trivy CLI
+        run: bash scripts/install-ci-scanner.sh trivy
+      - name: Report Terraform security findings
+        run: trivy config --severity HIGH,CRITICAL --exit-code 0 terraform/
+
+  build-and-scan:
+    needs: quality-and-security
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      target_tag: ${{ steps.release.outputs.target_tag }}
+    env:
+      ECR_REPOSITORY_URL: ${{ secrets.ECR_REPOSITORY_URL }}
+      DEPLOY_TAG: ${{ inputs.deploy_tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install Trivy CLI
+        run: bash scripts/install-ci-scanner.sh trivy
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_GITHUB_ROLE_ARN }}
+          aws-region: eu-central-1
+      - uses: aws-actions/amazon-ecr-login@v2
+      - uses: docker/setup-qemu-action@v3
+        with:
+          platforms: arm64
+      - uses: docker/setup-buildx-action@v3
+      - name: Build ARM64 image or retrieve an existing immutable release
+        id: release
+        shell: bash
+        run: |
+          tag="${DEPLOY_TAG:-$GITHUB_SHA}"
+          if [[ ! "$tag" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "Supply a full lowercase Git SHA as deploy_tag." >&2
+            exit 1
+          fi
+          : "${ECR_REPOSITORY_URL:?Configure the ECR_REPOSITORY_URL repository secret}"
+          image="$ECR_REPOSITORY_URL:$tag"
+          if result=$(aws ecr describe-images --repository-name "${ECR_REPOSITORY_URL#*/}" \
+            --image-ids "imageTag=$tag" --query 'imageDetails[0].imageDigest' --output text 2>&1); then
+            docker pull --platform linux/arm64 "$image"
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+          elif [[ -z "$DEPLOY_TAG" && "$result" == *'(ImageNotFoundException)'* ]]; then
+            docker buildx build --platform linux/arm64 --load \
+              --tag "$image" --tag "bike-sharing:sha-${tag:0:12}" .
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          else
+            printf '%s\n' "$result" >&2
+            exit 1
+          fi
+          echo "target_tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "RELEASE_IMAGE=$image" >> "$GITHUB_ENV"
+      - name: Report fixable critical and high image vulnerabilities
+        run: trivy image --image-src docker --scanners vuln --ignore-unfixed --severity HIGH,CRITICAL --exit-code 0 "$RELEASE_IMAGE"
+      - name: Block fixable critical image vulnerabilities
+        run: trivy image --image-src docker --scanners vuln --ignore-unfixed --severity CRITICAL --exit-code 1 "$RELEASE_IMAGE"
+      - name: Publish scanned SHA
+        if: steps.release.outputs.publish == 'true'
+        run: docker push "$RELEASE_IMAGE"
+
+  deploy-k3s:
+    needs: build-and-scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_GITHUB_ROLE_ARN }}
+          aws-region: eu-central-1
+      - name: Roll out through SSM and verify the ALB
+        env:
+          ECR_REPOSITORY_URL: ${{ secrets.ECR_REPOSITORY_URL }}
+          K3S_SERVER_INSTANCE_ID: ${{ secrets.K3S_SERVER_INSTANCE_ID }}
+          ALB_URL: ${{ secrets.ALB_URL }}
+          TARGET_TAG: ${{ needs.build-and-scan.outputs.target_tag }}
+        run: bash scripts/rollback.sh "$TARGET_TAG"

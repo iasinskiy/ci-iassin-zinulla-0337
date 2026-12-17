@@ -102,8 +102,12 @@ tests/               pytest suite (uses SQLite, no services needed)
 Dockerfile           multi-stage, non-root, with HEALTHCHECK
 compose.yaml         LOCAL development only
 deploy/local/        Prometheus + Grafana config for the local monitoring profile
-.github/workflows/   ci.yml: lint + tests only
+.github/workflows/   ci-cd.yml: CI, security scans, ECR publishing, and k3s deployment
 ```
+
+## Milestone M5
+
+GitHub Actions checks changes to `main`, scans ARM64 release images before publishing to ECR, and deploys immutable Git SHA tags to k3s through AWS Systems Manager. The setup guide covers OIDC, repository secrets, and the rollback drill. [M5 CI/CD and security](docs/M5.md)
 
 ## What is deliberately left for you
 
@@ -121,9 +125,6 @@ course and variant:
   and backups. Start from `app/sql/`, then harden it.
 - **Secrets**: a cloud secret manager (AWS Secrets Manager / SSM Parameter
   Store, or GCP Secret Manager), delivered to the app as env vars or files.
-- **CI/CD**: extend `ci.yml` with image build, security checks (secret scan,
-  image scan, dependency audit, password policy), push to a registry, deploy
-  and rollback.
 - **Monitoring and logging**: scrape `/metrics`, dashboards, alert rules,
   central collection of the JSON logs.
 
