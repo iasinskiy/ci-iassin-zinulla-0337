@@ -39,9 +39,7 @@ def read_batch(log, offset):
             message = payload.decode()
             if stamp_ms >= cutoff and isinstance(json.loads(message), dict):
                 event_size = len(payload) + 26
-                if size + event_size > MAX_BATCH_BYTES or (
-                    oldest is not None and abs(stamp_ms - oldest) >= 86_400_000
-                ):
+                if size + event_size > MAX_BATCH_BYTES or (oldest is not None and abs(stamp_ms - oldest) >= 86_400_000):
                     if events:
                         break
                     raise ValueError("oversized log event")
@@ -74,10 +72,7 @@ def run(cli, region, group):
     stream = f"node/{socket.gethostname()}"
     target = {"logGroupName": group, "logStreamName": stream}
     db = sqlite3.connect(Path(os.environ["STATE_DIRECTORY"]) / "offsets.sqlite")
-    db.execute(
-        "CREATE TABLE IF NOT EXISTS offsets "
-        "(file TEXT PRIMARY KEY, position INTEGER, updated INTEGER)"
-    )
+    db.execute("CREATE TABLE IF NOT EXISTS offsets (file TEXT PRIMARY KEY, position INTEGER, updated INTEGER)")
     stream_exists = False
     while True:
         with db:
