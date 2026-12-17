@@ -75,3 +75,7 @@ output "k3s_server_instance_id" {
 output "alb_target_group_arn" {
   value = one(module.compute[*].target_group_arn)
 }
+
+output "observability" {
+  value = module.observability.resources
+}

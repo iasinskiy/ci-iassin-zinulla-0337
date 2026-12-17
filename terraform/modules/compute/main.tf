@@ -37,6 +37,7 @@ locals {
     SERVER_IP           = local.server_ip
     ECR_REGISTRY        = local.ecr_registry
     CLICKHOUSE_IP       = var.clickhouse_ip
+    APP_LOG_GROUP       = var.app_log_group_name
   }
   user_data = {
     for role in ["server", "agent"] : role => base64gzip(join("\n", concat(
@@ -49,7 +50,12 @@ locals {
         "cat > /opt/bike-sharing/app.yaml <<'M4_MANIFEST'\n${chomp(local.app_manifest)}\nM4_MANIFEST",
         "cat > /opt/bike-sharing/network-policy.yaml <<'M4_MANIFEST'\n${chomp(local.policy_manifest)}\nM4_MANIFEST",
       ] : [],
-      [replace(file("${local.repo}/scripts/user_data_k3s.sh"), "\r\n", "\n")]
+      [
+        "install -d -m 0755 /opt/bike-sharing",
+        "cat > /opt/bike-sharing/ship-app-logs.py <<'M6_SHIPPER'\n${chomp(replace(file("${local.repo}/scripts/ship_app_logs.py"), "\r\n", "\n"))}\nM6_SHIPPER",
+        "cat > /opt/bike-sharing/install-app-log-shipper.sh <<'M6_INSTALLER'\n${chomp(replace(file("${local.repo}/scripts/install_app_log_shipper.sh"), "\r\n", "\n"))}\nM6_INSTALLER",
+        replace(file("${local.repo}/scripts/user_data_k3s.sh"), "\r\n", "\n"),
+      ]
     )))
   }
 }
@@ -130,6 +136,7 @@ resource "aws_autoscaling_group" "agents" {
   max_size            = 4
   vpc_zone_identifier = values(var.subnet_ids.app)
   target_group_arns   = [aws_lb_target_group.app.arn]
+  enabled_metrics     = ["GroupInServiceInstances"]
   # Nodes without a local pod can be healthy members of the cluster.
   health_check_type = "EC2"
 

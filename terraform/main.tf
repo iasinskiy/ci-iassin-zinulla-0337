@@ -104,6 +104,20 @@ module "compute" {
   app_target_port         = var.app_target_port
   password_min_length     = var.password_min_length
   password_require_symbol = var.password_require_symbol
+  app_log_group_name      = module.observability.app_log_group_name
 
   depends_on = [module.network, module.security_iam, module.storage_secrets]
+}
+
+module "observability" {
+  source = "./modules/observability"
+
+  aws_region              = var.aws_region
+  resource_prefix         = var.resource_prefix
+  enabled                 = var.app_image_tag != null
+  alb_arn_suffix          = one(module.compute[*].alb_arn_suffix)
+  target_group_arn_suffix = one(module.compute[*].target_group_arn_suffix)
+  agents_asg_name         = one(module.compute[*].agents_asg_name)
+  server_instance_id      = one(module.compute[*].server_instance_id)
+  database_instance_ids   = { for name, instance in module.database.instances : name => instance.instance_id }
 }

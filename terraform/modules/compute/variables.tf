@@ -69,3 +69,6 @@ variable "password_min_length" {
 variable "password_require_symbol" {
   type = bool
 }
+variable "app_log_group_name" {
+  type = string
+}

@@ -15,6 +15,8 @@ if ! command -v aws >/dev/null; then
     "$scratch/aws/install"
 fi
 
+bash /opt/bike-sharing/install-app-log-shipper.sh "$AWS_DEFAULT_REGION" "$APP_LOG_GROUP"
+
 install -d -m 0700 /etc/rancher/k3s
 install -d -m 0755 /var/lib/rancher/credentialprovider/bin
 aws secretsmanager get-secret-value --secret-id "$PLATFORM_SECRET_ARN" --query SecretString --output text |

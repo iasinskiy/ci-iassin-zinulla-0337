@@ -126,6 +126,11 @@ resource "aws_instance" "database" {
   vpc_security_group_ids      = [var.security_group_ids[each.value.sg]]
 
   tags = { Name = "${var.resource_prefix}-${replace(each.key, "_", "-")}" }
+
+  lifecycle {
+    # A new bootstrap revision is used for new instances. Existing databases need a planned migration.
+    ignore_changes = [launch_template[0].version]
+  }
 }
 
 resource "aws_ebs_volume" "postgres" {

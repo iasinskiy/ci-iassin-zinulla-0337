@@ -4,6 +4,7 @@ data "aws_region" "current" {}
 
 locals {
   ecr_repository_arn = "arn:${data.aws_partition.current.partition}:ecr:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:repository/${var.resource_prefix}-app"
+  app_log_groups_arn = "arn:${data.aws_partition.current.partition}:logs:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:log-group:/aws/k3s/${var.resource_prefix}/*"
 }
 
 data "aws_iam_policy_document" "ec2_trust" {
@@ -60,6 +61,12 @@ data "aws_iam_policy_document" "app" {
     sid       = "PullProjectImage"
     actions   = ["ecr:BatchCheckLayerAvailability", "ecr:BatchGetImage", "ecr:GetDownloadUrlForLayer"]
     resources = [local.ecr_repository_arn]
+  }
+
+  statement {
+    sid       = "WriteProjectLogs"
+    actions   = ["logs:CreateLogGroup", "logs:CreateLogStream", "logs:PutLogEvents", "logs:DescribeLogStreams"]
+    resources = [local.app_log_groups_arn]
   }
 }
 
