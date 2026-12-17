@@ -79,13 +79,6 @@ jobs:
           persist-credentials: false
       - name: Install Trivy CLI
         run: bash scripts/install-ci-scanner.sh trivy
-      - name: Print OIDC token claims
-        run: |
-          TOKEN=$(curl -sS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com" | jq -r '.value')
-          PAYLOAD=$(echo "$TOKEN" | cut -d'.' -f2)
-          PAD=$(( (4 - ${#PAYLOAD} % 4) % 4 ))
-          echo "${PAYLOAD}$(printf '%*s' "$PAD" '' | tr ' ' '=')" | tr '_-' '/+' | base64 -d
-          echo ""
       - uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: ${{ secrets.AWS_GITHUB_ROLE_ARN }}

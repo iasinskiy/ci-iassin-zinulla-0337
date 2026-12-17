@@ -39,7 +39,7 @@ resource "aws_iam_role" "github_actions" {
       }
       Condition = {
         StringEquals = { "${local.github_oidc_host}:aud" = "sts.amazonaws.com" }
-        StringLike   = { "${local.github_oidc_host}:sub" = "repo:iasinskiy/ci-iassin-zinulla-0337:*" }
+        StringLike   = { "${local.github_oidc_host}:sub" = "repo:iasinskiy@191153043/ci-iassin-zinulla-0337@1489042029:*" }
       }
     }]
   })
